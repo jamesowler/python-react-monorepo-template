@@ -1,0 +1,8 @@
+{
+  "project_slug": "my-app",
+  "package_name": "my_app",
+  "project_title": "My App",
+  "project_description": "FastAPI + React + SQLite monorepo",
+  "python_version": "3.15",
+  "with_pydantic_ai": false
+}

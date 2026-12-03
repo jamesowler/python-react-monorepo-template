@@ -1,0 +1,25 @@
+services:
+  backend:
+    build:
+      target: dev
+    environment:
+      ENVIRONMENT: development
+      DATABASE_URL: sqlite+aiosqlite:////app/data/app.db
+      RUN_MIGRATIONS_ON_STARTUP: "true"
+    volumes:
+      - ./backend/src:/app/src
+      - ./backend/alembic:/app/alembic
+      - ./backend/alembic.ini:/app/alembic.ini
+      - ./data:/app/data
+
+  frontend:
+    build:
+      target: dev
+    environment:
+      VITE_API_PROXY_TARGET: http://backend:8000
+    ports: !override
+      - "5173:5173"
+    volumes:
+      - ./frontend/src:/app/src
+      - ./frontend/index.html:/app/index.html
+      - ./frontend/vite.config.ts:/app/vite.config.ts

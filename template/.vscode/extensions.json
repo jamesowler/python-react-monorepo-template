@@ -1,0 +1,12 @@
+{
+  "recommendations": [
+    "skellock.just",
+    "charliermarsh.ruff",
+    "astral-sh.ty",
+    "dbaeumer.vscode-eslint",
+    "esbenp.prettier-vscode",
+    "bradlc.vscode-tailwindcss",
+    "editorconfig.editorconfig",
+    "ms-azuretools.vscode-docker"
+  ]
+}

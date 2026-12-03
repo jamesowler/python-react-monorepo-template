@@ -1,0 +1,83 @@
+exclude: '^(build|docs)|\.rpt$'
+
+repos:
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v6.0.0
+    hooks:
+      - id: trailing-whitespace
+      - id: check-added-large-files
+      - id: check-json
+      - id: check-merge-conflict
+      - id: check-xml
+      - id: check-yaml
+        args: [--unsafe]
+      - id: check-toml
+      - id: debug-statements
+      - id: end-of-file-fixer
+
+  - repo: https://github.com/kynan/nbstripout
+    rev: 0.9.1
+    hooks:
+      - id: nbstripout
+        args: [--extra-keys, "metadata.kernelspec metadata.language_info"]
+
+  - repo: local
+    hooks:
+      - id: uv-lock
+        name: uv lock (backend)
+        entry: uv --directory backend lock
+        language: system
+        files: ^backend/(pyproject\.toml|uv\.lock)$
+        pass_filenames: false
+
+      - id: ruff
+        name: ruff (linter)
+        entry: uv --directory backend run ruff check --fix .
+        language: system
+        types_or: [python, jupyter]
+        files: ^backend/
+        pass_filenames: false
+
+      - id: ruff-format
+        name: ruff (formatter)
+        entry: uv --directory backend run ruff format .
+        language: system
+        types_or: [python, jupyter]
+        files: ^backend/
+        pass_filenames: false
+
+      - id: ty-check
+        name: ty type check (backend)
+        entry: uv --directory backend run ty check
+        language: system
+        types: [python]
+        files: ^backend/
+        pass_filenames: false
+
+      - id: frontend-format
+        name: prettier (frontend)
+        entry: pnpm --dir frontend run format
+        language: system
+        files: ^frontend/(src/.*\.(ts|tsx|css)|index\.html|vite\.config\.ts|eslint\.config\.js)$
+        pass_filenames: false
+
+      - id: frontend-lint
+        name: eslint (frontend)
+        entry: pnpm --dir frontend run lint
+        language: system
+        files: ^frontend/src/.*\.(ts|tsx)$
+        pass_filenames: false
+
+      - id: frontend-typecheck
+        name: tsc type check (frontend)
+        entry: pnpm --dir frontend run typecheck
+        language: system
+        files: ^frontend/src/.*\.(ts|tsx)$
+        pass_filenames: false
+
+      - id: pytest
+        name: pytest (pre-push)
+        entry: uv --directory backend run pytest
+        language: system
+        pass_filenames: false
+        stages: [pre-push]

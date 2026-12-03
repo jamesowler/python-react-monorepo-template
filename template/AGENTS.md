@@ -1,0 +1,8 @@
+- Use uv for dependency management (`backend/`)
+- Use ty for type checking
+- Use ruff for linting and formatting
+- Use pytest for testing
+- Use pre-commit for linting and formatting
+- Use `just` (`justfile`) for common dev, migration, and check commands (`just check`)
+- Read `docs/architecture.md` for system layout and conventions
+- Write non-trivial feature specs in `docs/specs/` using `docs/specs/_template.md` before implementing, and record lasting architectural decisions in `docs/adr/`

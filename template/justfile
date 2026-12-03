@@ -1,0 +1,121 @@
+set dotenv-load := false
+
+# Show available recipes
+default:
+    @just --list
+
+# --- Setup ---
+
+# Install backend and frontend dependencies locally
+sync: sync-backend sync-frontend
+
+[working-directory('backend')]
+sync-backend:
+    uv sync
+
+[working-directory('frontend')]
+sync-frontend:
+    pnpm install
+
+# Install git pre-commit and pre-push hooks
+install-hooks:
+    uv --directory backend run pre-commit install --hook-type pre-commit --hook-type pre-push
+
+# --- Docker Compose ---
+
+# Start full dev stack with hot reload (uses compose.yaml + compose.override.yaml)
+dev:
+    docker compose up --build
+
+# Start full prod-like stack (built React behind nginx + prod FastAPI)
+prod:
+    docker compose -f compose.yaml up --build
+
+# Stop and remove containers
+down:
+    docker compose down
+
+# --- Native local dev (without Docker) ---
+
+# Run Alembic migrations and start FastAPI locally with hot reload
+[working-directory('backend')]
+backend: migrate
+    uv run uvicorn __PACKAGE_NAME__.main:app --reload --host 0.0.0.0 --port 8000
+
+# Start Vite dev server locally
+[working-directory('frontend')]
+frontend:
+    pnpm dev
+
+# --- Database migrations (Alembic) ---
+
+# Apply all pending Alembic migrations
+[working-directory('backend')]
+migrate:
+    uv run alembic upgrade head
+
+# Autogenerate a new Alembic revision: just revision "add_users_table"
+[working-directory('backend')]
+revision message:
+    uv run alembic revision --autogenerate -m "{{message}}"
+
+# Roll back the last Alembic migration
+[working-directory('backend')]
+downgrade target="-1":
+    uv run alembic downgrade {{target}}
+
+# --- Codegen ---
+
+# Export FastAPI OpenAPI schema and generate frontend TypeScript types
+gen-types:
+    uv --directory backend run python -m __PACKAGE_NAME__.openapi ../frontend/openapi.json
+    pnpm --dir frontend run gen:types
+    rm -f frontend/openapi.json
+
+# --- Quality & Testing ---
+
+# Run all linters
+lint: lint-backend lint-frontend
+
+[working-directory('backend')]
+lint-backend:
+    uv run ruff check .
+
+[working-directory('frontend')]
+lint-frontend:
+    pnpm lint
+
+# Format backend (ruff) and frontend (prettier)
+format: format-backend format-frontend
+
+[working-directory('backend')]
+format-backend:
+    uv run ruff format .
+
+[working-directory('frontend')]
+format-frontend:
+    pnpm format
+
+# Check formatting without modifying files
+format-check:
+    uv --directory backend run ruff format --check .
+    pnpm --dir frontend run format:check
+
+# Run type checks for backend (ty) and frontend (tsc)
+typecheck: typecheck-backend typecheck-frontend
+
+[working-directory('backend')]
+typecheck-backend:
+    uv run ty check
+
+[working-directory('frontend')]
+typecheck-frontend:
+    pnpm typecheck
+
+# Run backend pytest suite
+[working-directory('backend')]
+test *args:
+    uv run pytest {{args}}
+
+# Run lint, typecheck, and tests
+check: lint typecheck test
