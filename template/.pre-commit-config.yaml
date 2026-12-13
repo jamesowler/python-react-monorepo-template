@@ -56,23 +56,23 @@ repos:
 
       - id: frontend-format
         name: prettier (frontend)
-        entry: pnpm --dir frontend run format
+        entry: just format-frontend
         language: system
-        files: ^frontend/(src/.*\.(ts|tsx|css)|index\.html|vite\.config\.ts|eslint\.config\.js)$
+        files: ^frontend/(.*\.(ts|tsx|css|json|js)|index\.html)$
         pass_filenames: false
 
       - id: frontend-lint
         name: eslint (frontend)
-        entry: pnpm --dir frontend run lint
+        entry: just lint-frontend
         language: system
-        files: ^frontend/src/.*\.(ts|tsx)$
+        files: ^frontend/(src/|e2e/|vite\.|playwright\.).*\.(ts|tsx)$
         pass_filenames: false
 
       - id: frontend-typecheck
         name: tsc type check (frontend)
-        entry: pnpm --dir frontend run typecheck
+        entry: just typecheck-frontend
         language: system
-        files: ^frontend/src/.*\.(ts|tsx)$
+        files: ^frontend/(src/|e2e/|vite\.|playwright\.).*\.(ts|tsx)$
         pass_filenames: false
 
       - id: pytest

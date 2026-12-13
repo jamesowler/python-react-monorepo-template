@@ -4,8 +4,8 @@ services:
       target: dev
     environment:
       ENVIRONMENT: development
-      DATABASE_URL: sqlite+aiosqlite:////app/data/app.db
-      RUN_MIGRATIONS_ON_STARTUP: "true"
+    ports:
+      - "127.0.0.1:8000:8000"
     volumes:
       - ./backend/src:/app/src
       - ./backend/alembic:/app/alembic
@@ -18,7 +18,7 @@ services:
     environment:
       VITE_API_PROXY_TARGET: http://backend:8000
     ports: !override
-      - "5173:5173"
+      - "127.0.0.1:5173:5173"
     volumes:
       - ./frontend/src:/app/src
       - ./frontend/index.html:/app/index.html

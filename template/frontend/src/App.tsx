@@ -1,38 +1,38 @@
 import { useEffect, useState } from "react";
 
 import { fetchHealth, type HealthResponse } from "./api/client";
+import project from "./project.json";
 
 export function App() {
   const [health, setHealth] = useState<HealthResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    let cancelled = false;
-
-    fetchHealth()
+    const controller = new AbortController();
+    fetchHealth(controller.signal)
       .then((data) => {
-        if (!cancelled) setHealth(data);
+        if (!controller.signal.aborted) setHealth(data);
       })
-      .catch((err: unknown) => {
-        if (!cancelled) {
-          setError(err instanceof Error ? err.message : "Failed to reach backend");
-        }
+      .catch(() => {
+        if (!controller.signal.aborted) setError("Could not load backend health.");
       });
-
-    return () => {
-      cancelled = true;
-    };
+    return () => controller.abort();
   }, []);
 
   return (
     <main className="mx-auto max-w-2xl px-6 py-12 text-slate-900 dark:text-slate-100">
-      <h1 className="text-3xl font-semibold tracking-tight">__PROJECT_TITLE__</h1>
-      <p className="mt-2 text-slate-600 dark:text-slate-400">__PROJECT_DESCRIPTION__</p>
+      <h1 className="text-3xl font-semibold tracking-tight">{project.title}</h1>
+      <p className="mt-2 text-slate-600 dark:text-slate-400">{project.description}</p>
 
-      <section className="mt-8 rounded-xl border border-slate-200 p-5 dark:border-slate-800">
+      <section
+        aria-live="polite"
+        className="mt-8 rounded-xl border border-slate-200 p-5 dark:border-slate-800"
+      >
         <h2 className="text-base font-medium">Backend Health</h2>
         {error ? (
-          <p className="mt-3 text-sm text-red-600 dark:text-red-400">{error}</p>
+          <p role="alert" className="mt-3 text-sm text-red-600 dark:text-red-400">
+            {error}
+          </p>
         ) : health ? (
           <dl className="mt-4 grid grid-cols-2 gap-4">
             <div>

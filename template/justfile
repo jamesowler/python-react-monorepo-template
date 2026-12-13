@@ -17,6 +17,11 @@ sync-backend:
 sync-frontend:
     pnpm install
 
+# Reproduce the dependency versions committed by the application
+sync-locked:
+    uv --directory backend sync --locked
+    cd frontend && pnpm install --frozen-lockfile
+
 # Install git pre-commit and pre-push hooks
 install-hooks:
     uv --directory backend run pre-commit install --hook-type pre-commit --hook-type pre-push
@@ -40,7 +45,7 @@ down:
 # Run Alembic migrations and start FastAPI locally with hot reload
 [working-directory('backend')]
 backend: migrate
-    uv run uvicorn __PACKAGE_NAME__.main:app --reload --host 0.0.0.0 --port 8000
+    uv run uvicorn __PACKAGE_NAME__.main:app --reload --host 127.0.0.1 --port 8000
 
 # Start Vite dev server locally
 [working-directory('frontend')]
@@ -53,6 +58,11 @@ frontend:
 [working-directory('backend')]
 migrate:
     uv run alembic upgrade head
+
+# Check for ORM changes missing a migration, after running just migrate
+[working-directory('backend')]
+migration-check:
+    uv run alembic check
 
 # Autogenerate a new Alembic revision: just revision "add_users_table"
 [working-directory('backend')]
@@ -69,7 +79,7 @@ downgrade target="-1":
 # Export FastAPI OpenAPI schema and generate frontend TypeScript types
 gen-types:
     uv --directory backend run python -m __PACKAGE_NAME__.openapi ../frontend/openapi.json
-    pnpm --dir frontend run gen:types
+    cd frontend && pnpm run gen:types
     rm -f frontend/openapi.json
 
 # --- Quality & Testing ---
@@ -99,7 +109,7 @@ format-frontend:
 # Check formatting without modifying files
 format-check:
     uv --directory backend run ruff format --check .
-    pnpm --dir frontend run format:check
+    cd frontend && pnpm run format:check
 
 # Run type checks for backend (ty) and frontend (tsc)
 typecheck: typecheck-backend typecheck-frontend
@@ -117,5 +127,20 @@ typecheck-frontend:
 test *args:
     uv run pytest {{args}}
 
-# Run lint, typecheck, and tests
-check: lint typecheck test
+# Run component tests
+[working-directory('frontend')]
+test-frontend:
+    pnpm test
+
+# Build the production frontend
+[working-directory('frontend')]
+build:
+    pnpm build
+
+# Run Playwright against a running production stack
+[working-directory('frontend')]
+test-e2e:
+    pnpm run test:e2e
+
+# Run formatting checks, linters, type checks and both test suites
+check: format-check lint typecheck test test-frontend

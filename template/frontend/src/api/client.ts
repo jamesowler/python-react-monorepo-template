@@ -1,23 +1,18 @@
-import type { components } from "./schema";
+import createClient from "openapi-fetch";
+import type { components, paths } from "./schema";
 
 export type HealthResponse = components["schemas"]["HealthResponse"];
 
-export async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> {
-  const response = await fetch(path, {
-    headers: {
-      "Content-Type": "application/json",
-      ...init?.headers,
-    },
-    ...init,
-  });
+export const api = createClient<paths>({
+  baseUrl: window.location.origin,
+  fetch: (request) => fetch(request),
+});
 
-  if (!response.ok) {
-    throw new Error(`Request failed (${response.status}): ${response.statusText}`);
+export async function fetchHealth(signal?: AbortSignal): Promise<HealthResponse> {
+  const { data, error, response } = await api.GET("/api/v1/health", { signal });
+  if (data?.status === "ok" && data.database === "ok") return data;
+  if (response.status === 503 && error?.status === "degraded" && error.database === "error") {
+    return error;
   }
-
-  return (await response.json()) as T;
-}
-
-export function fetchHealth(): Promise<HealthResponse> {
-  return apiFetch<HealthResponse>("/api/v1/health");
+  throw new Error(`Unexpected health response (${response.status})`);
 }

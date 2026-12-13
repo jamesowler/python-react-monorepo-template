@@ -4,6 +4,9 @@
 from __future__ import annotations
 
 import argparse
+import html
+import json
+import keyword
 import re
 import shutil
 import sys
@@ -23,9 +26,7 @@ def slugify(name: str) -> str:
 def to_package_name(slug: str) -> str:
     pkg = slug.replace("-", "_")
     if not pkg.isidentifier():
-        raise ValueError(
-            f"Derived package name {pkg!r} is not a valid Python identifier; pass --package explicitly."
-        )
+        raise ValueError(f"Derived package name {pkg!r} is not a valid Python identifier; pass --package explicitly.")
     return pkg
 
 
@@ -34,37 +35,15 @@ def to_title(slug: str) -> str:
 
 
 def to_ruff_target(python_version: str) -> str:
-    parts = python_version.strip().split(".")
-    if len(parts) < 2 or not all(p.isdigit() for p in parts[:2]):
-        raise ValueError(f"Expected MAJOR.MINOR Python version (e.g. 3.15), got {python_version!r}")
-    return f"py{parts[0]}{parts[1]}"
+    match = re.fullmatch(r"3\.([1-9][0-9]*)", python_version)
+    if not match or int(match[1]) < 12:
+        raise ValueError("Expected Python MAJOR.MINOR (3.12 or later, e.g. 3.15)")
+    return f"py3{match[1]}"
 
 
-def enable_pydantic_ai(dest: Path, package_name: str) -> None:
-    pyproject = dest / "backend" / "pyproject.toml"
-    content = pyproject.read_text(encoding="utf-8")
-    target_line = '    "fastapi>=0.116.0",\n'
-    replacement = target_line + '    "pydantic-ai>=2.68.0",\n'
-    if target_line not in content:
-        raise RuntimeError("Could not locate fastapi dependency line in backend/pyproject.toml")
-    pyproject.write_text(content.replace(target_line, replacement, 1), encoding="utf-8")
-
-    agents_init = dest / "backend" / "src" / package_name / "agents" / "__init__.py"
-    agents_init.parent.mkdir(parents=True, exist_ok=True)
-    agents_init.write_text("", encoding="utf-8")
-
-    env_example = dest / ".env.example"
-    env_example.write_text(
-        env_example.read_text(encoding="utf-8").rstrip() + "\n\n# LLM / Agent keys\nANTHROPIC_API_KEY=\n",
-        encoding="utf-8",
-    )
-
-    arch = dest / "docs" / "architecture.md"
-    arch_text = arch.read_text(encoding="utf-8")
-    marker = "  - `services/` — Application/business logic coordinating domain operations and persistence.\n"
-    addition = marker + "  - `agents/` — `pydantic-ai` agents, prompts, and tool definitions.\n"
-    if marker in arch_text:
-        arch.write_text(arch_text.replace(marker, addition, 1), encoding="utf-8")
+def toml_string_content(value: str) -> str:
+    # JSON's escaped basic strings are valid TOML if DEL is escaped too.
+    return json.dumps(value, ensure_ascii=False)[1:-1].replace("\x7f", "\\u007f")
 
 
 def render_template(
@@ -81,6 +60,12 @@ def render_template(
     if not TEMPLATE_DIR.is_dir():
         raise FileNotFoundError(f"Template directory not found: {TEMPLATE_DIR}")
 
+    if not package_name.isidentifier() or keyword.iskeyword(package_name):
+        raise ValueError(f"{package_name!r} is not a valid Python package name. Use --package to override it.")
+    ruff_target = to_ruff_target(python_version)
+    if dest.is_relative_to(TEMPLATE_DIR):
+        raise ValueError("Use a destination outside the template directory")
+
     if dest.exists():
         existing_entries = [p for p in dest.iterdir() if p.name not in {".git", ".env", ".DS_Store"}]
         if existing_entries and not force:
@@ -96,11 +81,22 @@ def render_template(
         "__PROJECT_TITLE__": project_title,
         "__PROJECT_DESCRIPTION__": project_description,
         "__PYTHON_VERSION__": python_version,
-        "__PYTHON_RUFF_TARGET__": to_ruff_target(python_version),
+        "__PYTHON_RUFF_TARGET__": ruff_target,
+        "__TITLE_HTML__": html.escape(project_title),
+        "__TITLE_JSON__": json.dumps(project_title, ensure_ascii=False)[1:-1],
+        "__DESCRIPTION_JSON__": json.dumps(project_description, ensure_ascii=False)[1:-1],
+        "__DESCRIPTION_TOML__": toml_string_content(project_description),
+        "    # __AI_DEPENDENCY__\n": '    "pydantic-ai>=2.68.0",\n' if with_pydantic_ai else "",
+        "__AI_ENV__\n": "\n# LLM / Agent keys\nANTHROPIC_API_KEY=\n" if with_pydantic_ai else "",
+        "__AI_DOCS__": "  - `agents/` — Agent prompts and tool definitions.\n" if with_pydantic_ai else "",
         "__CREATED_DATE__": date.today().isoformat(),
     }
 
+    # One pass prevents placeholder-like user text from being reinterpreted.
+    tokens = re.compile("|".join(map(re.escape, replacements)))
     for src in TEMPLATE_DIR.rglob("*"):
+        if "__pycache__" in src.parts or src.suffix == ".pyc":
+            continue
         rel = src.relative_to(TEMPLATE_DIR)
         mapped_parts = [part.replace("__PACKAGE_NAME__", package_name) for part in rel.parts]
         target = dest.joinpath(*mapped_parts)
@@ -116,14 +112,15 @@ def render_template(
             shutil.copy2(src, target)
             continue
 
-        for token, value in replacements.items():
-            text = text.replace(token, value)
+        text = tokens.sub(lambda token: replacements[token[0]], text)
 
         target.write_text(text, encoding="utf-8")
         shutil.copymode(src, target)
 
     if with_pydantic_ai:
-        enable_pydantic_ai(dest, package_name)
+        agents = dest / "backend" / "src" / package_name / "agents"
+        agents.mkdir(exist_ok=True)
+        (agents / "__init__.py").touch()
 
 
 def parse_args(argv: list[str]) -> argparse.Namespace:
@@ -155,8 +152,6 @@ def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv if argv is not None else sys.argv[1:])
     slug = slugify(args.name)
     package = args.package or to_package_name(slug)
-    if not package.isidentifier():
-        raise ValueError(f"--package {package!r} is not a valid Python identifier")
     title = args.title or to_title(slug)
 
     dest = args.dest.expanduser().resolve()
@@ -179,4 +174,7 @@ def main(argv: list[str] | None = None) -> int:
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    try:
+        raise SystemExit(main())
+    except (ValueError, OSError) as exc:
+        sys.exit(f"Render failed: {exc}")

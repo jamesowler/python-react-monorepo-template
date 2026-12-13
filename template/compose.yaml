@@ -8,10 +8,9 @@ services:
       - path: .env
         required: false
     environment:
+      ENVIRONMENT: production
       DATABASE_URL: sqlite+aiosqlite:////app/data/app.db
-      RUN_MIGRATIONS_ON_STARTUP: "true"
-    ports:
-      - "8000:8000"
+      RUN_MIGRATIONS_ON_STARTUP: "${RUN_MIGRATIONS_ON_STARTUP:-true}"
     volumes:
       - sqlite_data:/app/data
     healthcheck:
@@ -34,6 +33,11 @@ services:
       target: prod
     ports:
       - "3000:80"
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-Y", "off", "-O", "/dev/null", "http://127.0.0.1/"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
     depends_on:
       backend:
         condition: service_healthy

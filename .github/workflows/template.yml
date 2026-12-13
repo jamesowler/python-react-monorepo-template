@@ -1,0 +1,75 @@
+name: Template
+on: [push, pull_request]
+permissions:
+  contents: read
+
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: [default, custom]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.13.9"
+          enable-cache: false
+      - uses: extractions/setup-just@53165ef7e734c5c07cb06b3c8e7b647c5aa16db3 # v4
+        with:
+          just-version: "1.59.0"
+      - run: corepack enable pnpm
+      - name: Test the generator
+        run: python3 -m unittest discover -s tests -v
+      - name: Create a fresh project
+        run: |
+          if [[ "${{ matrix.variant }}" == custom ]]; then
+            python3 scripts/render_template.py --dest app --name my-app --package custom_api \
+              --title 'R&D {Lab}' --description 'Build "great" apps' --python-version 3.12 --with-pydantic-ai
+          else
+            python3 scripts/render_template.py --dest app --name my-app
+          fi
+      - name: Follow the quick start and verify the generated project
+        working-directory: app
+        run: |
+          cp .env.example .env
+          just sync
+          just gen-types
+          just sync-locked
+          just check
+          just migrate
+          just migration-check
+          uv --directory backend build --wheel
+          just build
+          docker compose config --quiet
+      - name: Generate and apply a timestamped model migration
+        if: matrix.variant == 'custom'
+        working-directory: app
+        run: |
+          cp ../tests/fixtures/item.py backend/src/custom_api/db/models/item.py
+          echo 'from custom_api.db.models.item import Item as Item' >> backend/src/custom_api/db/models/__init__.py
+          just revision add_items
+          just migrate
+          just migration-check
+          just downgrade
+      - name: Install Chromium
+        if: matrix.variant == 'default'
+        working-directory: app/frontend
+        run: pnpm exec playwright install --with-deps chromium
+      - name: Test the production images through nginx
+        if: matrix.variant == 'default'
+        working-directory: app
+        run: |
+          docker compose -f compose.yaml up --build --wait --wait-timeout 90
+          just test-e2e
+      - name: Tear down test stack
+        if: always() && matrix.variant == 'default' && hashFiles('app/compose.yaml') != ''
+        working-directory: app
+        run: docker compose -f compose.yaml down --volumes

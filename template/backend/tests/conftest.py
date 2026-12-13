@@ -2,11 +2,12 @@ from collections.abc import AsyncGenerator
 from pathlib import Path
 
 import pytest
+from asgi_lifespan import LifespanManager
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from __PACKAGE_NAME__.api.deps import get_db
-from __PACKAGE_NAME__.db.base import Base
+from __PACKAGE_NAME__.db.models import Base
 from __PACKAGE_NAME__.db.session import create_engine_from_url
 from __PACKAGE_NAME__.main import create_app
 
@@ -34,5 +35,6 @@ async def client(db_session: AsyncSession) -> AsyncGenerator[AsyncClient]:
 
     app.dependency_overrides[get_db] = _override_get_db
 
-    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as async_client:
-        yield async_client
+    async with LifespanManager(app) as manager:
+        async with AsyncClient(transport=ASGITransport(app=manager.app), base_url="http://test") as async_client:
+            yield async_client

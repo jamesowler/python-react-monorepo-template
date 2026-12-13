@@ -1,11 +1,13 @@
 from logging.config import fileConfig
+from typing import Literal
 
 from alembic import context
+from alembic.autogenerate.api import AutogenContext
 from sqlalchemy import create_engine, pool
 
-import __PACKAGE_NAME__.db.models  # noqa: F401 - register ORM models on Base.metadata
 from __PACKAGE_NAME__.config import get_settings
-from __PACKAGE_NAME__.db.base import Base
+from __PACKAGE_NAME__.db.base import UTCDateTime
+from __PACKAGE_NAME__.db.models import Base
 from __PACKAGE_NAME__.db.session import ensure_sqlite_parent_dir
 
 config = context.config
@@ -14,6 +16,13 @@ if config.config_file_name is not None:
     fileConfig(config.config_file_name, disable_existing_loggers=False)
 
 target_metadata = Base.metadata
+
+
+def render_item(kind: str, item: object, _context: AutogenContext) -> str | Literal[False]:
+    # The UTC conversion lives in the ORM. Migrations only need the underlying SQL type.
+    if kind == "type" and isinstance(item, UTCDateTime):
+        return "sa.DateTime()"
+    return False
 
 
 def _get_sync_url() -> str:
@@ -25,6 +34,7 @@ def run_migrations_offline() -> None:
     context.configure(
         url=url,
         target_metadata=target_metadata,
+        render_item=render_item,
         literal_binds=True,
         render_as_batch=url.startswith("sqlite"),
         dialect_opts={"paramstyle": "named"},
@@ -43,6 +53,7 @@ def run_migrations_online() -> None:
         context.configure(
             connection=connection,
             target_metadata=target_metadata,
+            render_item=render_item,
             render_as_batch=connection.dialect.name == "sqlite",
         )
 
